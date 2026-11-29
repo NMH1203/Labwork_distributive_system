@@ -1,0 +1,598 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=black,citecolor=black]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  language=Python,
+  showstringspaces=false
+}
+
+\title{TCP File Transfer (1 Server -- 1 Client)\\
+\large Introduction to Distributed Systems -- Practical Work 1}
+\author{Nguyen Minh Hoang\\ Student ID: 2410315}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% ------------------------------------------------------------------
+\section{Introduction}
+
+The goal of this work is a command-line application that transfers a file from
+one client to one server over TCP/IP, using only the low-level socket API. Like
+FTP~\cite{rfc959}, our objectives are:
+\begin{enumerate}
+  \item to move files reliably between two hosts;
+  \item to keep the protocol simple enough to implement with plain
+        \texttt{send()} and \texttt{recv()};
+  \item to hide network details from the user, who only gives a host, a port and
+        a file path.
+\end{enumerate}
+Unlike FTP, our protocol uses \textbf{one connection} (no separate control and
+data connections) and \textbf{one command} (send a file).
+
+% ------------------------------------------------------------------
+\section{Overview}
+
+\subsection{System organization}
+
+Figure~\ref{fig:system} shows the model. The client reads a file from disk and
+sends it through a single TCP connection. The server writes the received bytes
+to disk and answers with an acknowledgement. In FTP the control and data
+connections are separate; here the same connection carries the header, the file
+data and the final reply.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum width=3cm, minimum height=1.6cm, align=center},
+  >=Stealth]
+  \node[box] (c) {Client\\ \small \texttt{client.py}};
+  \node[box, right=5.5cm of c] (s) {Server\\ \small \texttt{server.py}};
+  \draw[->, thick] ([yshift=3mm]c.east) -- node[above]{\small header + file bytes} ([yshift=3mm]s.west);
+  \draw[<-, thick] ([yshift=-3mm]c.east) -- node[below]{\small ``OK''} ([yshift=-3mm]s.west);
+  \node[below=2mm of c, font=\small] {read file (disk)};
+  \node[below=2mm of s, font=\small] {write file (disk)};
+\end{tikzpicture}
+\caption{One TCP connection between one client and one server.}
+\label{fig:system}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Role & Program & Socket functions \\
+\midrule
+Server (passive) & \texttt{server.py} & \texttt{socket, setsockopt, bind, listen, accept, recv, send} \\
+Client (active)  & \texttt{client.py} & \texttt{gethostbyname, socket, connect, send, recv} \\
+Shared code      & \texttt{common.py} & header packing/unpacking, \texttt{recv\_exact} \\
+\bottomrule
+\end{tabular}
+\caption{Programs and the socket functions they use.}
+\end{table}
+
+\subsection{Order of socket calls}
+
+Figure~\ref{fig:calls} is the call sequence from the course. The server prepares
+a listening socket (\texttt{socket}, \texttt{bind}, \texttt{listen}) and waits in
+\texttt{accept}; the client creates a socket and calls \texttt{connect}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[scale=0.85, >=Stealth, font=\small,
+  fn/.style={draw, minimum width=2.2cm, minimum height=0.7cm, font=\ttfamily\small},
+  every edge/.style={draw, ->}]
+  % headings
+  \node[font=\bfseries] at (0,0.9) {Client};
+  \node[font=\bfseries] at (7,0.9) {Server};
+
+  % client set-up
+  \node[fn] (cs) at (0,0) {socket};
+  \node[fn] (cc) at (0,-4) {connect};
+  \draw[->] (cs) -- (cc);
+
+  % server set-up
+  \node[fn] (ss) at (7,0) {socket};
+  \node[fn] (sb) at (7,-1.3) {bind};
+  \node[fn] (sl) at (7,-2.6) {listen};
+  \node[fn] (sa) at (7,-4) {accept};
+  \draw[->] (ss) -- (sb);
+  \draw[->] (sb) -- (sl);
+  \draw[->] (sl) -- (sa);
+
+  % brace labels
+  \draw[decorate,decoration={brace,amplitude=5pt,mirror}] (-1.4,0.5) -- (-1.4,-4.5)
+    node[midway,left=6pt,font=\ttfamily\small]{open\_clientfd};
+  \draw[decorate,decoration={brace,amplitude=5pt}] (8.4,0.5) -- (8.4,-3.1)
+    node[midway,right=6pt,font=\ttfamily\small]{open\_listenfd};
+
+  \draw[->,dashed] (cc) -- node[above]{connection request} (sa);
+
+  % session box
+  \draw[dashed] (-1.5,-5.0) rectangle (8.5,-8.6);
+  \node[font=\bfseries, align=center, anchor=east] at (-1.7,-6.8) {Client /\\Server\\Session};
+  \node[fn] (cw) at (0,-5.9) {write};
+  \node[fn] (cr) at (0,-7.7) {read};
+  \node[fn] (sr) at (7,-5.9) {read};
+  \node[fn] (sw) at (7,-7.7) {write};
+  \draw[->] (cc) -- (cw);
+  \draw[->] (sa) -- (sr);
+  \draw[->] (cw) -- (sr);
+  \draw[->] (cw) -- (cr);
+  \draw[->] (sr) -- (sw);
+  \draw[->] (sw) -- (cr);
+
+  % closing
+  \node[fn] (cl) at (0,-9.8) {close};
+  \node[fn] (sr2) at (7,-9.8) {read};
+  \node[fn] (sc) at (7,-11.1) {close};
+  \draw[->] (cr) -- (cl);
+  \draw[->] (sw) -- (sr2);
+  \draw[->,dashed] (cl) -- node[above]{EOF} (sr2);
+  \draw[->] (sr2) -- (sc);
+  % server loops back to accept
+  \draw[->] (sc.east) -- ++(1.6,0) |- (sa.east);
+\end{tikzpicture}
+\caption{Client/server socket call sequence.}
+\label{fig:calls}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{Data Transfer Functions}
+
+\subsection{Data representation}
+The file is sent as a raw \textbf{byte stream}, similar to the FTP ``image''
+(binary) type. Bytes are never converted, so text files, images and archives are
+transferred unchanged. Both sides open the file in binary mode.
+
+\subsection{Transmission mode}
+FTP stream mode marks the end of a file by closing the connection. We cannot do
+that because the connection is still needed for the acknowledgement. Instead,
+the header tells the receiver exactly how many bytes to expect.
+
+\subsection{Chunking}
+TCP does not keep message boundaries, and one \texttt{send()} or \texttt{recv()}
+may handle fewer bytes than requested. Therefore:
+\begin{itemize}
+  \item the client reads the file in chunks of 4096 bytes and uses
+        \texttt{sendall()};
+  \item the server calls \texttt{recv()} in a loop until \texttt{size} bytes have
+        arrived;
+  \item header fields are read with \texttt{recv\_exact(n)}, which loops until
+        exactly $n$ bytes are received.
+\end{itemize}
+
+\begin{lstlisting}[caption={Reading exactly n bytes (common.py).}]
+def recv_exact(sock, n):
+    buf = b""
+    while len(buf) < n:
+        data = sock.recv(min(CHUNK, n - len(buf)))
+        if not data:
+            raise ConnectionError("connection closed early")
+        buf += data
+    return buf
+\end{lstlisting}
+
+\subsection{Error recovery}
+TCP already provides ordering and retransmission, so no checksum or resend logic
+is added. The application only detects: the peer closing the connection early,
+a missing acknowledgement, a file that does not exist, and a server that cannot
+be reached. Resuming an interrupted transfer is not supported.
+
+% ------------------------------------------------------------------
+\section{Protocol Design}
+
+\subsection{Message format}
+All integers use network byte order (big-endian). The client sends a header
+followed by the file content (Figure~\ref{fig:format}).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  f/.style={draw, minimum height=1cm, align=center, font=\small}]
+  \node[f, minimum width=2cm]   (a) {name\_len\\ 2 bytes};
+  \node[f, minimum width=3cm, right=0cm of a] (b) {file name\\ UTF-8, name\_len bytes};
+  \node[f, minimum width=2cm, right=0cm of b] (c) {file\_size\\ 8 bytes};
+  \node[f, minimum width=4cm, right=0cm of c] (d) {file content\\ file\_size bytes};
+  \draw[decorate,decoration={brace,amplitude=5pt}]
+    ([yshift=2mm]a.north west) -- node[above=4pt,font=\small]{header} ([yshift=2mm]c.north east);
+  \draw[decorate,decoration={brace,amplitude=5pt}]
+    ([yshift=2mm]d.north west) -- node[above=4pt,font=\small]{body} ([yshift=2mm]d.north east);
+\end{tikzpicture}
+\caption{Format of the data sent by the client.}
+\label{fig:format}
+\end{figure}
+
+The header is built with Python's \texttt{struct}: \texttt{"!H"} for the name
+length and \texttt{"!Q"} for the size.
+
+\begin{lstlisting}[caption={Header packing (common.py).}]
+def pack_header(name, size):
+    nb = name.encode("utf-8")
+    return struct.pack("!H", len(nb)) + nb + struct.pack("!Q", size)
+\end{lstlisting}
+
+After the last byte is saved, the server replies with the two bytes
+\texttt{OK}. If the connection closes without \texttt{OK}, the transfer failed.
+
+\subsection{Sequence of a transfer}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Stealth, node distance=0.9cm]
+  \node (C) at (0,0) {\textbf{Client}};
+  \node (S) at (8,0) {\textbf{Server}};
+  \draw[dashed] (C) -- (0,-8.2);
+  \draw[dashed] (S) -- (8,-8.2);
+
+  \node[font=\small, anchor=west] at (8.2,-0.9) {socket, setsockopt, bind, listen};
+  \node[font=\small, anchor=east] at (-0.2,-1.6) {gethostbyname, socket};
+
+  \draw[->] (0,-2.4) -- node[above,font=\small]{connect} (8,-2.4);
+  \node[font=\small, anchor=west] at (8.2,-2.4) {accept};
+
+  \draw[->] (0,-3.4) -- node[above,font=\small]{header (name\_len, name, size)} (8,-3.4);
+
+  \draw[->] (0,-4.6) -- node[above,font=\small]{chunk (up to 4096 bytes)} (8,-4.6);
+  \node[font=\small] at (4,-5.1) {$\vdots$ repeat until \texttt{size} bytes sent};
+  \node[font=\small, anchor=west] at (8.2,-5.0) {write to file};
+
+  \draw[<-] (0,-6.2) -- node[above,font=\small]{``OK''} (8,-6.2);
+
+  \draw[->] (0,-7.2) -- node[above,font=\small]{close} (8,-7.2);
+\end{tikzpicture}
+\caption{Sequence of one file transfer.}
+\label{fig:sequence}
+\end{figure}
+
+\subsection{States}
+The server goes through a short sequence of states during a transfer
+(Figure~\ref{fig:states}).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[>=Stealth, node distance=1.8cm,
+  st/.style={draw, rounded corners, minimum width=2.4cm, minimum height=0.8cm, font=\small, align=center}]
+  \node[st] (a) {Connected};
+  \node[st, right=of a] (b) {Header\\ received};
+  \node[st, right=of b] (c) {Receiving};
+  \node[st, right=of c] (d) {Done};
+  \node[st, below=of c] (e) {Failed};
+  \draw[->] (a) -- (b);
+  \draw[->] (b) -- (c);
+  \draw[->] (c) -- node[above,font=\scriptsize]{all bytes} (d);
+  \draw[->] (c) -- node[right,font=\scriptsize]{closed early} (e);
+  \draw[->] (c) to[loop above] node[above,font=\scriptsize]{chunk} (c);
+\end{tikzpicture}
+\caption{Server states during a transfer.}
+\label{fig:states}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{Implementation}
+
+\subsection{Server}
+
+\begin{lstlisting}[caption={Receiving a file (server.py).}]
+srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+srv.bind(("", port))
+srv.listen(1)
+conn, addr = srv.accept()
+
+name, size = read_header(conn)
+name = os.path.basename(name)   # never trust a path from the network
+received = 0
+with open(os.path.join(out_dir, name), "wb") as f:
+    while received < size:
+        data = conn.recv(min(CHUNK, size - received))
+        if not data:
+            raise ConnectionError("client disconnected early")
+        f.write(data)
+        received += len(data)
+conn.sendall(b"OK")
+\end{lstlisting}
+
+Design choices:
+\begin{itemize}
+  \item \texttt{SO\_REUSEADDR} lets the server restart immediately on the same
+        port.
+  \item \texttt{os.path.basename()} removes any directory part of the file name,
+        so a client cannot write outside the output directory.
+  \item \texttt{min(CHUNK, size - received)} ensures the server never reads more
+        than the announced file size.
+\end{itemize}
+
+\subsection{Client}
+
+\begin{lstlisting}[caption={Sending a file (client.py).}]
+ip = socket.gethostbyname(host)
+s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+s.connect((ip, port))
+
+s.sendall(pack_header(os.path.basename(path), size))
+with open(path, "rb") as f:
+    while chunk := f.read(CHUNK):
+        s.sendall(chunk)
+
+ack = recv_exact(s, 2)
+print("transfer complete" if ack == b"OK" else "no confirmation")
+\end{lstlisting}
+
+\subsection{Usage}
+
+\begin{lstlisting}[language={},caption={Command lines.}]
+# Server
+python server.py <port> [output_dir]
+
+# Client
+python client.py <server_host> <port> <file_path>
+\end{lstlisting}
+
+% ------------------------------------------------------------------
+\section{Testing}
+
+Table~\ref{tab:tests} lists the test cases and their results. The terminal
+output of each test is shown below the table.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}clll@{}}
+\toprule
+\# & Test & Expected result & Result \\
+\midrule
+1 & Small text file (33 bytes), same machine & identical file & Passed \\
+2 & Client and server on two different machines & file received, ``transfer complete'' & Passed \\
+3 & Large binary file (50 MB random data) & identical file (byte-for-byte) & Passed \\
+4 & Empty file (0 bytes) & empty file created & Passed \\
+5 & File name with spaces & same name saved & Passed \\
+6 & Server not running & ``Cannot connect'', exit code 1 & Passed \\
+7 & File does not exist & ``File not found'', exit code 1 & Passed \\
+\bottomrule
+\end{tabular}
+\caption{Test cases.}
+\label{tab:tests}
+\end{table}
+
+\subsection{Terminal output}
+
+Tests 1 and 3--7 were run on one machine with two terminals. Each test starts a
+fresh server (it exits after one file); the client then sends the file.
+
+\begin{lstlisting}[language={},caption={Test 1: small text file.}]
+Terminal 1 (server)
+$ python server.py 5100 out
+[server] listening on port 5100
+[server] client connected: 127.0.0.1:60283
+[server] receiving 'small.txt' (33 bytes)
+[server] saved to out\small.txt
+
+Terminal 2 (client)
+$ python client.py localhost 5100 in/small.txt
+[client] connected to 127.0.0.1:5100
+[client] sent 33/33 bytes
+[client] transfer complete
+\end{lstlisting}
+
+\begin{lstlisting}[language={},caption={Test 3: large binary file (50 MB).}]
+Terminal 1 (server)
+$ python server.py 5100 out
+[server] listening on port 5100
+[server] client connected: 127.0.0.1:60286
+[server] receiving 'big.bin' (52428800 bytes)
+[server] saved to out\big.bin
+
+Terminal 2 (client)
+$ python client.py localhost 5100 in/big.bin
+[client] connected to 127.0.0.1:5100
+[client] sent 52428800/52428800 bytes
+[client] transfer complete
+\end{lstlisting}
+
+\begin{lstlisting}[language={},caption={Test 4: empty file.}]
+Terminal 1 (server)
+[server] listening on port 5100
+[server] client connected: 127.0.0.1:60287
+[server] receiving 'empty.txt' (0 bytes)
+[server] saved to out\empty.txt
+
+Terminal 2 (client)
+$ python client.py localhost 5100 in/empty.txt
+[client] connected to 127.0.0.1:5100
+[client] sent 0/0 bytes
+[client] transfer complete
+\end{lstlisting}
+
+\begin{lstlisting}[language={},caption={Test 5: file name with spaces.}]
+Terminal 1 (server)
+[server] listening on port 5100
+[server] client connected: 127.0.0.1:60289
+[server] receiving 'my file name.txt' (20 bytes)
+[server] saved to out\my file name.txt
+
+Terminal 2 (client)
+$ python client.py localhost 5100 "in/my file name.txt"
+[client] connected to 127.0.0.1:5100
+[client] sent 20/20 bytes
+[client] transfer complete
+\end{lstlisting}
+
+\begin{lstlisting}[language={},caption={Tests 6 and 7: error cases (client only).}]
+$ python client.py localhost 5100 in/small.txt     # server not running
+Cannot connect to localhost:5100 - [WinError 10061] No connection could be
+made because the target machine actively refused it
+
+$ python client.py localhost 5100 in/nope.txt      # file does not exist
+File not found: in/nope.txt
+\end{lstlisting}
+
+% ------------------------------------------------------------------
+\section{Limitations}
+\begin{itemize}
+  \item One client and one file per server run; the server exits afterwards.
+  \item No authentication or encryption. In our test the Tailscale network
+        encrypts the link, but the application itself does not.
+  \item No resume of interrupted transfers.
+  \item The client can only upload; downloading from the server is not
+        implemented.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Source Code}
+
+The complete source code of the three files is listed below.
+
+\begin{lstlisting}[caption={Full source of \texttt{server.py}.}]
+"""File transfer server (1 server <-> 1 client).
+
+Usage: python server.py <port> [output_dir]
+"""
+import os
+import socket
+import sys
+
+from common import CHUNK, read_header, recv_exact
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit("Usage: python server.py <port> [output_dir]")
+    port = int(sys.argv[1])
+    out_dir = sys.argv[2] if len(sys.argv) > 2 else "."
+    os.makedirs(out_dir, exist_ok=True)
+
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)          # socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)        # setsockopt()
+    srv.bind(("", port))                                             # bind()
+    srv.listen(1)                                                    # listen()
+    print(f"[server] listening on port {port}")
+
+    conn, addr = srv.accept()                                        # accept()
+    print(f"[server] client connected: {addr[0]}:{addr[1]}")
+    try:
+        name, size = read_header(conn)
+        name = os.path.basename(name)  # never trust a path from the network
+        path = os.path.join(out_dir, name)
+        print(f"[server] receiving '{name}' ({size} bytes)")
+        received = 0
+        with open(path, "wb") as f:
+            while received < size:
+                data = conn.recv(min(CHUNK, size - received))        # recv()
+                if not data:
+                    raise ConnectionError("client disconnected early")
+                f.write(data)
+                received += len(data)
+        conn.sendall(b"OK")                                          # send()
+        print(f"[server] saved to {path}")
+    except Exception as e:
+        print(f"[server] error: {e}")
+    finally:
+        conn.close()
+        srv.close()
+
+
+if __name__ == "__main__":
+    main()
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Full source of \texttt{client.py}.}]
+"""File transfer client.
+
+Usage: python client.py <server_host> <port> <file_path>
+"""
+import os
+import socket
+import sys
+
+from common import CHUNK, pack_header, recv_exact
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit("Usage: python client.py <server_host> <port> <file_path>")
+    host, port, path = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+    if not os.path.isfile(path):
+        sys.exit(f"File not found: {path}")
+    size = os.path.getsize(path)
+
+    ip = socket.gethostbyname(host)                                  # gethostbyname()
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)            # socket()
+    try:
+        s.connect((ip, port))                                        # connect()
+    except OSError as e:
+        sys.exit(f"Cannot connect to {host}:{port} - {e}")
+    print(f"[client] connected to {ip}:{port}")
+
+    s.sendall(pack_header(os.path.basename(path), size))             # send()
+    sent = 0
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(CHUNK)
+            if not chunk:
+                break
+            s.sendall(chunk)                                         # send()
+            sent += len(chunk)
+    print(f"[client] sent {sent}/{size} bytes")
+    ack = recv_exact(s, 2)                                           # recv()
+    print("[client] transfer complete" if ack == b"OK" else "[client] no confirmation")
+    s.close()
+
+
+if __name__ == "__main__":
+    main()
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Full source of \texttt{common.py}.}]
+import struct
+
+CHUNK = 4096
+
+
+def recv_exact(sock, n):
+    """recv() may return fewer bytes than requested; loop until n bytes arrive."""
+    buf = b""
+    while len(buf) < n:
+        data = sock.recv(min(CHUNK, n - len(buf)))
+        if not data:
+            raise ConnectionError("connection closed before all data was received")
+        buf += data
+    return buf
+
+
+def pack_header(name, size):
+    nb = name.encode("utf-8")
+    return struct.pack("!H", len(nb)) + nb + struct.pack("!Q", size)
+
+
+def read_header(sock):
+    (nlen,) = struct.unpack("!H", recv_exact(sock, 2))
+    name = recv_exact(sock, nlen).decode("utf-8")
+    (size,) = struct.unpack("!Q", recv_exact(sock, 8))
+    return name, size
+\end{lstlisting}
+
+% ------------------------------------------------------------------
+\begin{thebibliography}{9}
+\bibitem{rfc959} J.~Postel and J.~Reynolds, \emph{File Transfer Protocol (FTP)},
+  RFC 959, 1985. \url{https://www.rfc-editor.org/info/rfc959}
+\end{thebibliography}
+
+\end{document}
