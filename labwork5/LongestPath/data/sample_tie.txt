@@ -1,0 +1,5 @@
+/home/a/docs/report-final.txt
+/home/b/docs/report-draft.txt
+/home/a/x.txt
+/etc/hosts
+/home/a/my file.txt
