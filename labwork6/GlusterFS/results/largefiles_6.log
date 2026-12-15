@@ -1,0 +1,3 @@
+[servers=6 run=1] total=768MB write=147.24 MB/s read=531.49 MB/s
+[servers=6 run=2] total=768MB write=144.04 MB/s read=532.96 MB/s
+[servers=6 run=3] total=768MB write=127.83 MB/s read=532.59 MB/s

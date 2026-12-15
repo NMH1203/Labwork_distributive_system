@@ -1,0 +1,67 @@
+=== Waiting for glusterd on gluster1..gluster4 ===
+=== Probing peers ===
+peer probe: success
+peer probe: success
+peer probe: success
+=== Waiting for 3 peers to be Connected ===
+=== gluster peer status ===
+Number of Peers: 3
+
+Hostname: gluster2
+Uuid: eeca87b6-40cc-43fd-ad3c-02f6c29057b2
+State: Peer in Cluster (Connected)
+
+Hostname: gluster3
+Uuid: ef28069d-4334-40dc-9c25-7cf0f6c4ed01
+State: Peer in Cluster (Connected)
+
+Hostname: gluster4
+Uuid: 5d615737-3370-4a8e-8966-585241bb4ace
+State: Peer in Cluster (Connected)
+=== gluster pool list ===
+UUID					Hostname 	State
+eeca87b6-40cc-43fd-ad3c-02f6c29057b2	gluster2 	Connected 
+ef28069d-4334-40dc-9c25-7cf0f6c4ed01	gluster3 	Connected 
+5d615737-3370-4a8e-8966-585241bb4ace	gluster4 	Connected 
+6667d704-2f39-42b9-abe9-475b18f1fdb1	localhost	Connected 
+=== Creating Distributed Replicated Volume (gv0, replica 2, 4 bricks) ===
+volume create: gv0: success: please start the volume to access data
+=== Starting Volume gv0 ===
+volume start: gv0: success
+=== gluster volume info gv0 ===
+ 
+Volume Name: gv0
+Type: Distributed-Replicate
+Volume ID: c3e584d9-7441-4b02-9f26-dd5ad0b1a4fd
+Status: Started
+Snapshot Count: 0
+Number of Bricks: 2 x 2 = 4
+Transport-type: tcp
+Bricks:
+Brick1: gluster1:/bricks/gv0
+Brick2: gluster2:/bricks/gv0
+Brick3: gluster3:/bricks/gv0
+Brick4: gluster4:/bricks/gv0
+Options Reconfigured:
+cluster.granular-entry-heal: on
+storage.fips-mode-rchecksum: on
+transport.address-family: inet
+nfs.disable: on
+performance.client-io-threads: off
+=== gluster volume status gv0 ===
+Status of volume: gv0
+Gluster process                             TCP Port  RDMA Port  Online  Pid
+------------------------------------------------------------------------------
+Brick gluster1:/bricks/gv0                  57391     0          Y       145  
+Brick gluster2:/bricks/gv0                  59258     0          Y       56   
+Brick gluster3:/bricks/gv0                  58160     0          Y       56   
+Brick gluster4:/bricks/gv0                  55722     0          Y       56   
+Self-heal Daemon on localhost               N/A       N/A        Y       162  
+Self-heal Daemon on gluster2                N/A       N/A        Y       73   
+Self-heal Daemon on gluster4                N/A       N/A        Y       73   
+Self-heal Daemon on gluster3                N/A       N/A        Y       73   
+ 
+Task Status of Volume gv0
+------------------------------------------------------------------------------
+There are no active volume tasks
+ 

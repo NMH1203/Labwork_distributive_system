@@ -1,0 +1,3 @@
+=== Mounting gluster1:/gv0 at /mnt/glusterfs ===
+Filesystem      Size  Used Avail Use% Mounted on
+gluster1:/gv0   2.0T  102G  1.8T   6% /mnt/glusterfs

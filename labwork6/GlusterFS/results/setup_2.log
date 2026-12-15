@@ -1,0 +1,49 @@
+=== Waiting for glusterd on gluster1..gluster2 ===
+=== Probing peers ===
+peer probe: success
+=== Waiting for 1 peers to be Connected ===
+=== gluster peer status ===
+Number of Peers: 1
+
+Hostname: gluster2
+Uuid: 28a1de97-0338-44e8-8d11-80f1891a1048
+State: Peer in Cluster (Connected)
+=== gluster pool list ===
+UUID					Hostname 	State
+28a1de97-0338-44e8-8d11-80f1891a1048	gluster2 	Connected 
+9ae9df89-0128-4c19-8199-8263ccd3032b	localhost	Connected 
+=== Creating Distributed Replicated Volume (gv0, replica 2, 2 bricks) ===
+volume create: gv0: success: please start the volume to access data
+=== Starting Volume gv0 ===
+volume start: gv0: success
+=== gluster volume info gv0 ===
+ 
+Volume Name: gv0
+Type: Replicate
+Volume ID: b38ed614-975a-442e-8e8a-8ca8129f2176
+Status: Started
+Snapshot Count: 0
+Number of Bricks: 1 x 2 = 2
+Transport-type: tcp
+Bricks:
+Brick1: gluster1:/bricks/gv0
+Brick2: gluster2:/bricks/gv0
+Options Reconfigured:
+cluster.granular-entry-heal: on
+storage.fips-mode-rchecksum: on
+transport.address-family: inet
+nfs.disable: on
+performance.client-io-threads: off
+=== gluster volume status gv0 ===
+Status of volume: gv0
+Gluster process                             TCP Port  RDMA Port  Online  Pid
+------------------------------------------------------------------------------
+Brick gluster1:/bricks/gv0                  50236     0          Y       123  
+Brick gluster2:/bricks/gv0                  49319     0          Y       54   
+Self-heal Daemon on localhost               N/A       N/A        Y       140  
+Self-heal Daemon on gluster2                N/A       N/A        Y       71   
+ 
+Task Status of Volume gv0
+------------------------------------------------------------------------------
+There are no active volume tasks
+ 

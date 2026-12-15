@@ -1,0 +1,4 @@
+c74f4f8ace98dbe101efcf9c1c6fa2065bf382ffdc7f09474eb8b98e5465b6b9  /mnt/glusterfs/func_test/alpha.txt
+01cc433700b54429ced05a72166568321add2884c9cdb0477ab8c4ad5762b734  /mnt/glusterfs/func_test/bravo.txt
+f3a4bf7e8e7309ce0b1fbe0e1e9864c2e9e89104d8bb6aad8c85ba12dd989173  /mnt/glusterfs/func_test/charlie.txt
+60d15ede925c4f9c3fdac67458bf9dc6c78696a5c222d90649313705a4145b3f  /mnt/glusterfs/func_test/delta.bin

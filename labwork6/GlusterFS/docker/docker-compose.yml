@@ -1,0 +1,111 @@
+networks:
+  gluster-net:
+    driver: bridge
+
+volumes:
+  brick1:
+  brick2:
+  brick3:
+  brick4:
+  brick5:
+  brick6:
+
+services:
+  gluster1:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: labwork6-glusterfs:latest
+    container_name: gluster1
+    hostname: gluster1
+    privileged: true
+    environment:
+      - GLUSTER_ROLE=server
+    volumes:
+      - brick1:/bricks
+    networks:
+      - gluster-net
+
+  gluster2:
+    image: labwork6-glusterfs:latest
+    container_name: gluster2
+    hostname: gluster2
+    privileged: true
+    environment:
+      - GLUSTER_ROLE=server
+    volumes:
+      - brick2:/bricks
+    networks:
+      - gluster-net
+    depends_on:
+      - gluster1
+
+  gluster3:
+    image: labwork6-glusterfs:latest
+    container_name: gluster3
+    hostname: gluster3
+    privileged: true
+    environment:
+      - GLUSTER_ROLE=server
+    volumes:
+      - brick3:/bricks
+    networks:
+      - gluster-net
+    depends_on:
+      - gluster1
+
+  gluster4:
+    image: labwork6-glusterfs:latest
+    container_name: gluster4
+    hostname: gluster4
+    privileged: true
+    environment:
+      - GLUSTER_ROLE=server
+    volumes:
+      - brick4:/bricks
+    networks:
+      - gluster-net
+    depends_on:
+      - gluster1
+
+  gluster5:
+    image: labwork6-glusterfs:latest
+    container_name: gluster5
+    hostname: gluster5
+    privileged: true
+    environment:
+      - GLUSTER_ROLE=server
+    volumes:
+      - brick5:/bricks
+    networks:
+      - gluster-net
+    depends_on:
+      - gluster1
+
+  gluster6:
+    image: labwork6-glusterfs:latest
+    container_name: gluster6
+    hostname: gluster6
+    privileged: true
+    environment:
+      - GLUSTER_ROLE=server
+    volumes:
+      - brick6:/bricks
+    networks:
+      - gluster-net
+    depends_on:
+      - gluster1
+
+  gluster-client:
+    image: labwork6-glusterfs:latest
+    container_name: gluster-client
+    hostname: gluster-client
+    privileged: true
+    devices:
+      - /dev/fuse:/dev/fuse
+    environment:
+      - GLUSTER_ROLE=client
+    networks:
+      - gluster-net
+    depends_on:
+      - gluster1

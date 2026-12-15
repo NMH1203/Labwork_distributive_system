@@ -1,0 +1,4 @@
+servers,run,num_files,size_mb_each,total_mb,write_mb_s,read_mb_s
+4,1,6,128,768,143.79,531.12
+4,2,6,128,768,147.98,531.49
+4,3,6,128,768,131.76,531.86

@@ -1,0 +1,4 @@
+[servers=4 run=1] create=931.60/s stat=3649.54/s read=3377.57/s delete=2311.43/s overall=1926.66 accesses/s
+[servers=4 run=2] create=923.92/s stat=3601.35/s read=3194.85/s delete=2204.79/s overall=1880.95 accesses/s
+[servers=4 run=3] create=919.53/s stat=3574.54/s read=3521.77/s delete=2295.84/s overall=1916.83 accesses/s
+[servers=4 MEAN] create=925.02/s read=3364.73/s overall=1908.15 accesses/s

@@ -1,0 +1,56 @@
+=== Brick layout across gluster1..4 ===
+--- gluster1:/bricks/gv0/func_test ---
+total 32
+drwxr-xr-x 2 root root 4096 Dec 15 09:30 .
+drwxr-xr-x 5 root root 4096 Dec 15 09:30 ..
+-rw-r--r-- 2 root root   44 Dec 15 09:30 alpha.txt
+-rw-r--r-- 2 root root   44 Dec 15 09:30 bravo.txt
+--- gluster2:/bricks/gv0/func_test ---
+total 32
+drwxr-xr-x 2 root root 4096 Dec 15 09:30 .
+drwxr-xr-x 5 root root 4096 Dec 15 09:30 ..
+-rw-r--r-- 2 root root   44 Dec 15 09:30 alpha.txt
+-rw-r--r-- 2 root root   44 Dec 15 09:30 bravo.txt
+--- gluster3:/bricks/gv0/func_test ---
+total 8220
+drwxr-xr-x 2 root root    4096 Dec 15 09:30 .
+drwxr-xr-x 5 root root    4096 Dec 15 09:30 ..
+-rw-r--r-- 2 root root      46 Dec 15 09:30 charlie.txt
+-rw-r--r-- 2 root root 8388608 Dec 15 09:30 delta.bin
+--- gluster4:/bricks/gv0/func_test ---
+total 8220
+drwxr-xr-x 2 root root    4096 Dec 15 09:30 .
+drwxr-xr-x 5 root root    4096 Dec 15 09:30 ..
+-rw-r--r-- 2 root root      46 Dec 15 09:30 charlie.txt
+-rw-r--r-- 2 root root 8388608 Dec 15 09:30 delta.bin
+=== Stopping gluster2 (failover test) ===
+/mnt/glusterfs/func_test/alpha.txt: OK
+/mnt/glusterfs/func_test/bravo.txt: OK
+/mnt/glusterfs/func_test/charlie.txt: OK
+/mnt/glusterfs/func_test/delta.bin: OK
+written during outage
+=== Restarting gluster2 (self-heal test) ===
+Launching heal operation to perform full self heal on volume gv0 has been successful 
+Use heal info commands to check status.
+Brick gluster1:/bricks/gv0
+Status: Connected
+Number of entries: 0
+
+Brick gluster2:/bricks/gv0
+Status: Connected
+Number of entries: 0
+
+Brick gluster3:/bricks/gv0
+Status: Connected
+Number of entries: 0
+
+Brick gluster4:/bricks/gv0
+Status: Connected
+Number of entries: 0
+
+--- gluster2:/bricks/gv0/func_test after heal ---
+total 32
+drwxr-xr-x 2 root root 4096 Dec 15 09:30 .
+drwxr-xr-x 5 root root 4096 Dec 15 09:30 ..
+-rw-r--r-- 2 root root   44 Dec 15 09:30 alpha.txt
+-rw-r--r-- 2 root root   44 Dec 15 09:30 bravo.txt

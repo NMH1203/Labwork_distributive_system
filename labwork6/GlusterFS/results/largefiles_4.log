@@ -1,0 +1,3 @@
+[servers=4 run=1] total=768MB write=143.79 MB/s read=531.12 MB/s
+[servers=4 run=2] total=768MB write=147.98 MB/s read=531.49 MB/s
+[servers=4 run=3] total=768MB write=131.76 MB/s read=531.86 MB/s

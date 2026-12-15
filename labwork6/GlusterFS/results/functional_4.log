@@ -1,0 +1,20 @@
+=== 1. Creating test files on GlusterFS mount ===
+=== 2. Computing SHA-256 checksums ===
+c74f4f8ace98dbe101efcf9c1c6fa2065bf382ffdc7f09474eb8b98e5465b6b9  /mnt/glusterfs/func_test/alpha.txt
+01cc433700b54429ced05a72166568321add2884c9cdb0477ab8c4ad5762b734  /mnt/glusterfs/func_test/bravo.txt
+f3a4bf7e8e7309ce0b1fbe0e1e9864c2e9e89104d8bb6aad8c85ba12dd989173  /mnt/glusterfs/func_test/charlie.txt
+60d15ede925c4f9c3fdac67458bf9dc6c78696a5c222d90649313705a4145b3f  /mnt/glusterfs/func_test/delta.bin
+=== 3. Remounting to verify persistence and read integrity ===
+=== Mounting gluster1:/gv0 at /mnt/glusterfs ===
+Filesystem      Size  Used Avail Use% Mounted on
+gluster1:/gv0   2.0T  102G  1.8T   6% /mnt/glusterfs
+/mnt/glusterfs/func_test/alpha.txt: OK
+/mnt/glusterfs/func_test/bravo.txt: OK
+/mnt/glusterfs/func_test/charlie.txt: OK
+/mnt/glusterfs/func_test/delta.bin: OK
+=== 4. Listing mounted directory ===
+total 8.1M
+-rw-r--r-- 1 root root   44 Dec 15 09:30 alpha.txt
+-rw-r--r-- 1 root root   44 Dec 15 09:30 bravo.txt
+-rw-r--r-- 1 root root   46 Dec 15 09:30 charlie.txt
+-rw-r--r-- 1 root root 8.0M Dec 15 09:30 delta.bin
