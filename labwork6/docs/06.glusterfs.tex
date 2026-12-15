@@ -30,7 +30,7 @@
 
 \title{Distributed Replicated Storage with GlusterFS\\
 \large Introduction to Distributed Systems -- Practical Work 6}
-\author{Nguyen Minh Hoang\\ Student ID: 2410315}
+\author{Nguyen Minh Hoang (2410315) \and Member 2 (Student ID)}
 \date{\today}
 
 \begin{document}
@@ -39,94 +39,67 @@
 % ------------------------------------------------------------------
 \section{Introduction}
 
-The objective of this practical work is to deploy a GlusterFS cluster, form a
-Trusted Storage Pool, create a Distributed Replicated volume, and evaluate its
-scaling behavior for both small-file metadata workloads and large-file
-sequential reads~\cite{glusterrepo,glusterdocs}.
-
-Unlike traditional distributed file systems that rely on a centralized metadata
-server, GlusterFS locates files algorithmically via its Elastic Hash algorithm
-(Distributed Hash Translator, DHT) across modular stackable translators.
-Combining distribution with replication (\texttt{replica 2}) gives both
-horizontal capacity scaling across replica sets and high availability when a
-brick node fails~\cite{glusterdocs}.
+This practical work sets up a GlusterFS Trusted Storage Pool, creates a
+Distributed Replicated volume (\texttt{replica 2}), and measures performance
+across 2, 4, and 6 servers~\cite{glusterrepo,glusterdocs}. GlusterFS maps files
+to bricks using its Elastic Hash algorithm (DHT) without a metadata server, and
+combines distribution with replication for capacity and fault
+tolerance~\cite{glusterdocs}.
 
 % ------------------------------------------------------------------
 \section{Overview}
 
-\subsection{Cluster Organization}
+All nodes run as privileged Ubuntu 24.04 Docker containers (GlusterFS~11.1,
+\texttt{fio}~3.36, Python~3.12) on one remote Docker Desktop host
+(\texttt{x86\_64}, 24 vCPUs, 8\,GB RAM) connected via a bridge network
+(\texttt{gluster-net}). Each server (\texttt{gluster1}--\texttt{gluster6}) runs
+\texttt{glusterd --no-daemon} and exports one brick (\texttt{/bricks/gv0}) on a
+Docker volume. A separate \texttt{gluster-client} container mounts the volume
+via FUSE at \texttt{/mnt/glusterfs}.
 
-We run the storage cluster and client in isolated privileged Docker containers
-on a remote Docker host (\texttt{docker-desktop}, \texttt{x86\_64}, 24 vCPUs,
-8\,GB RAM) connected via a dedicated bridge network (\texttt{gluster-net}).
-Each storage container (\texttt{gluster1}--\texttt{gluster6}) runs Ubuntu 24.04
-with GlusterFS~11.1 (\texttt{glusterd --no-daemon}) and exports one brick
-(\texttt{/bricks/gv0}) backed by a dedicated Docker volume. A separate
-\texttt{gluster-client} container mounts the volume via the native FUSE client
-at \texttt{/mnt/glusterfs}.
-
-To evaluate scaling against the number of servers while preserving a
-\texttt{replica 2} layout (where total bricks must be a multiple of the replica
-count~\cite{glusterdocs}), we test three cluster sizes:
+Because a \texttt{replica 2} volume requires an even number of
+bricks~\cite{glusterdocs}, we test three sizes:
 \begin{itemize}
-  \item \textbf{2 servers} (\texttt{gluster1}, \texttt{gluster2}): $1 \times 2$ Replicate volume.
-  \item \textbf{4 servers} (\texttt{gluster1}--\texttt{gluster4}): $2 \times 2$ Distributed-Replicate volume.
-  \item \textbf{6 servers} (\texttt{gluster1}--\texttt{gluster6}): $3 \times 2$ Distributed-Replicate volume.
+  \item \textbf{2 servers}: $1 \times 2$ Replicate volume.
+  \item \textbf{4 servers}: $2 \times 2$ Distributed-Replicate volume.
+  \item \textbf{6 servers}: $3 \times 2$ Distributed-Replicate volume.
 \end{itemize}
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}[
-  nodebox/.style={draw, rounded corners, minimum width=2.1cm, minimum height=0.95cm, align=center, font=\small},
+  clientbox/.style={draw, rounded corners, minimum width=3.8cm, minimum height=0.95cm, align=center, font=\small, inner sep=4pt},
+  nodebox/.style={draw, rounded corners, minimum width=2.05cm, minimum height=0.9cm, align=center, font=\scriptsize, inner sep=3pt},
   >=Stealth]
-  \node[nodebox, fill=green!10] (cli) at (0, 2.2) {\texttt{gluster-client}\\FUSE \texttt{/mnt/glusterfs}};
-  \node[nodebox, fill=blue!8] (g1) at (-4.0, 0) {\texttt{gluster1}\\\texttt{/bricks/gv0}};
-  \node[nodebox, fill=blue!8] (g2) at (-2.4, 0) {\texttt{gluster2}\\\texttt{/bricks/gv0}};
-  \node[nodebox, fill=blue!8] (g3) at (-0.8, 0) {\texttt{gluster3}\\\texttt{/bricks/gv0}};
-  \node[nodebox, fill=blue!8] (g4) at (0.8, 0) {\texttt{gluster4}\\\texttt{/bricks/gv0}};
-  \node[nodebox, fill=blue!8] (g5) at (2.4, 0) {\texttt{gluster5}\\\texttt{/bricks/gv0}};
-  \node[nodebox, fill=blue!8] (g6) at (4.0, 0) {\texttt{gluster6}\\\texttt{/bricks/gv0}};
+  \node[clientbox, fill=green!10] (cli) at (0, 2.3) {\texttt{gluster-client}\\FUSE \texttt{/mnt/glusterfs}};
 
-  \draw[dashed, rounded corners] (-4.9,-0.85) rectangle (-1.5,0.85);
-  \node[font=\scriptsize] at (-3.2,-1.1) {Replica Set 1};
-  \draw[dashed, rounded corners] (-1.45,-0.85) rectangle (1.45,0.85);
-  \node[font=\scriptsize] at (0.0,-1.1) {Replica Set 2};
-  \draw[dashed, rounded corners] (1.5,-0.85) rectangle (4.9,0.85);
-  \node[font=\scriptsize] at (3.2,-1.1) {Replica Set 3};
+  \node[nodebox, fill=blue!8] (g1) at (-6.125, 0) {\texttt{gluster1}\\\texttt{/bricks/gv0}};
+  \node[nodebox, fill=blue!8] (g2) at (-3.875, 0) {\texttt{gluster2}\\\texttt{/bricks/gv0}};
+  \node[nodebox, fill=blue!8] (g3) at (-1.125, 0) {\texttt{gluster3}\\\texttt{/bricks/gv0}};
+  \node[nodebox, fill=blue!8] (g4) at ( 1.125, 0) {\texttt{gluster4}\\\texttt{/bricks/gv0}};
+  \node[nodebox, fill=blue!8] (g5) at ( 3.875, 0) {\texttt{gluster5}\\\texttt{/bricks/gv0}};
+  \node[nodebox, fill=blue!8] (g6) at ( 6.125, 0) {\texttt{gluster6}\\\texttt{/bricks/gv0}};
 
-  \draw[->] (cli.south) -- (g1.north);
-  \draw[->] (cli.south) -- (g3.north);
-  \draw[->] (cli.south) -- (g5.north);
+  \draw[dashed, rounded corners] (-7.30,-0.75) rectangle (-2.70,0.75);
+  \node[font=\scriptsize] at (-5.0,-1.05) {Replica Set 1};
+  \draw[dashed, rounded corners] (-2.30,-0.75) rectangle ( 2.30,0.75);
+  \node[font=\scriptsize] at ( 0.0,-1.05) {Replica Set 2};
+  \draw[dashed, rounded corners] ( 2.70,-0.75) rectangle ( 7.30,0.75);
+  \node[font=\scriptsize] at ( 5.0,-1.05) {Replica Set 3};
+
+  \draw[->, thick] (cli.south) -- (-5.0, 0.75);
+  \draw[->, thick] (cli.south) -- ( 0.0, 0.75);
+  \draw[->, thick] (cli.south) -- ( 5.0, 0.75);
 \end{tikzpicture}
-\caption{Dockerized Distributed Replicated (\texttt{replica 2}) GlusterFS topology on \texttt{gluster-net}.}
+\caption{Dockerized Distributed-Replicate (\texttt{replica 2}) topology on \texttt{gluster-net}.}
 \label{fig:topology}
 \end{figure}
-
-\subsection{Project Structure}
-
-\begin{lstlisting}[language={},numbers=none]
-labwork6/
-  GlusterFS/
-    docker/Dockerfile, docker-compose.yml, entrypoint.sh
-    scripts/setup_pool_and_vol.sh, mount_client.sh, test_functional.sh
-    scripts/bench_smallfiles.py, bench_largefiles.sh, summarize_results.py
-    results/ (captured setup, HA, and benchmark CSV/log files)
-    run_lab6.ps1, README.md
-  docs/06.glusterfs.tex, docs/REPORT.md
-\end{lstlisting}
 
 % ------------------------------------------------------------------
 \section{Deployment Commands}
 
-\subsection{Trusted Pool, Volume Creation, and FUSE Mount}
-
-Each node is built from Ubuntu 24.04 with \texttt{glusterfs-server} (11.1),
-\texttt{glusterfs-client} (11.1), \texttt{fio} (3.36), and \texttt{python3}
-(3.12), running \texttt{glusterd --no-daemon} in privileged mode so FUSE and
-\texttt{trusted.*} extended attributes operate inside Docker.
-
 \noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[language={},numbers=none,caption={Commands executed to form the Trusted Storage Pool, create the 2x2 Distributed Replicated volume, and mount it via FUSE.}]
+\begin{lstlisting}[language={},numbers=none,caption={Commands to form the pool, create the 2x2 Distributed-Replicate volume, and mount via FUSE.}]
 gluster peer probe gluster2
 gluster peer probe gluster3
 gluster peer probe gluster4
@@ -146,41 +119,18 @@ df -h /mnt/glusterfs
 \end{lstlisting}
 \end{minipage}
 
-\subsection{Captured Cluster Output}
-
 \noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[language={},numbers=none,caption={Actual output from \texttt{setup\_4.log} and \texttt{mount\_4.log} on the 4-server cluster.}]
-peer probe: success
-peer probe: success
-peer probe: success
-Number of Peers: 3
-Hostname: gluster2  State: Peer in Cluster (Connected)
-Hostname: gluster3  State: Peer in Cluster (Connected)
-Hostname: gluster4  State: Peer in Cluster (Connected)
-
+\begin{lstlisting}[language={},numbers=none,caption={Observed output on the 4-server cluster (\texttt{setup\_4.log}, \texttt{mount\_4.log}).}]
+peer probe: success (gluster2, gluster3, gluster4)
+Number of Peers: 3  (all Peer in Cluster (Connected))
 volume create: gv0: success: please start the volume to access data
 volume start: gv0: success
 
 Volume Name: gv0
 Type: Distributed-Replicate
-Volume ID: c3e584d9-7441-4b02-9f26-dd5ad0b1a4fd
 Status: Started
 Number of Bricks: 2 x 2 = 4
-Transport-type: tcp
-Bricks:
-Brick1: gluster1:/bricks/gv0
-Brick2: gluster2:/bricks/gv0
-Brick3: gluster3:/bricks/gv0
-Brick4: gluster4:/bricks/gv0
-
-Gluster process                      TCP Port  Online  Pid
-----------------------------------------------------------
-Brick gluster1:/bricks/gv0           57391     Y       145
-Brick gluster2:/bricks/gv0           59258     Y       56
-Brick gluster3:/bricks/gv0           58160     Y       56
-Brick gluster4:/bricks/gv0           55722     Y       56
-Self-heal Daemon on localhost        N/A       Y       162
-Self-heal Daemon on gluster2..4      N/A       Y       73
+Bricks: gluster1..gluster4:/bricks/gv0 (all Online: Y, Self-heal Daemons: Y)
 
 Filesystem      Size  Used Avail Use% Mounted on
 gluster1:/gv0   2.0T  102G  1.8T   6% /mnt/glusterfs
@@ -188,78 +138,50 @@ gluster1:/gv0   2.0T  102G  1.8T   6% /mnt/glusterfs
 \end{minipage}
 
 % ------------------------------------------------------------------
-\section{Functional and High-Availability Testing}
+\section{Functional and Failover Verification}
 
-On the 4-server Distributed-Replicate cluster, we created four test files
-(\texttt{alpha.txt}, \texttt{bravo.txt}, \texttt{charlie.txt}, and an 8\,MB
-random binary \texttt{delta.bin}) on \texttt{/mnt/glusterfs/func\_test},
-verified SHA-256 checksums across a full client remount, inspected each brick
-directly, and then stopped \texttt{gluster2} to verify failover and self-heal.
+On the 4-server cluster, we wrote four files (\texttt{alpha.txt},
+\texttt{bravo.txt}, \texttt{charlie.txt}, and an 8\,MB \texttt{delta.bin}) to
+\texttt{/mnt/glusterfs/func\_test}, checked SHA-256 sums after remounting,
+stopped \texttt{gluster2}, and verified recovery after restarting it.
 
 \noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[language={},numbers=none,caption={Actual brick distribution, failover during \texttt{gluster2} outage, and self-heal output (\texttt{ha\_4.log}).}]
---- gluster1:/bricks/gv0/func_test ---
--rw-r--r-- 2 root root   44 Dec 15 09:30 alpha.txt
--rw-r--r-- 2 root root   44 Dec 15 09:30 bravo.txt
---- gluster2:/bricks/gv0/func_test ---
--rw-r--r-- 2 root root   44 Dec 15 09:30 alpha.txt
--rw-r--r-- 2 root root   44 Dec 15 09:30 bravo.txt
---- gluster3:/bricks/gv0/func_test ---
--rw-r--r-- 2 root root      46 Dec 15 09:30 charlie.txt
--rw-r--r-- 2 root root 8388608 Dec 15 09:30 delta.bin
---- gluster4:/bricks/gv0/func_test ---
--rw-r--r-- 2 root root      46 Dec 15 09:30 charlie.txt
--rw-r--r-- 2 root root 8388608 Dec 15 09:30 delta.bin
+\begin{lstlisting}[language={},numbers=none,caption={Brick placement, failover during \texttt{gluster2} stop, and self-heal (\texttt{ha\_4.log}).}]
+gluster1, gluster2 :/bricks/gv0/func_test -> alpha.txt (44 B), bravo.txt (44 B)
+gluster3, gluster4 :/bricks/gv0/func_test -> charlie.txt (46 B), delta.bin (8 MB)
 
-=== Stopping gluster2 (failover test) ===
-/mnt/glusterfs/func_test/alpha.txt: OK
-/mnt/glusterfs/func_test/bravo.txt: OK
-/mnt/glusterfs/func_test/charlie.txt: OK
-/mnt/glusterfs/func_test/delta.bin: OK
-written during outage
+=== Stopping gluster2 ===
+alpha.txt: OK | bravo.txt: OK | charlie.txt: OK | delta.bin: OK
+write failover.txt -> "written during outage"
 
-=== Restarting gluster2 (self-heal test) ===
-Launching heal operation to perform full self heal on volume gv0 has been successful
-Brick gluster1:/bricks/gv0 -> Status: Connected, Number of entries: 0
-Brick gluster2:/bricks/gv0 -> Status: Connected, Number of entries: 0
-Brick gluster3:/bricks/gv0 -> Status: Connected, Number of entries: 0
-Brick gluster4:/bricks/gv0 -> Status: Connected, Number of entries: 0
+=== Restarting gluster2 + gluster volume heal gv0 full ===
+Brick gluster1..gluster4:/bricks/gv0 -> Status: Connected, Number of entries: 0
 \end{lstlisting}
 \end{minipage}
 
-The brick listing confirms DHT distribution across replica pairs:
-\texttt{alpha.txt} and \texttt{bravo.txt} reside exclusively on Replica Set~1
-(\texttt{gluster1} and \texttt{gluster2}), while \texttt{charlie.txt} and
-\texttt{delta.bin} reside exclusively on Replica Set~2 (\texttt{gluster3} and
-\texttt{gluster4}). Stopping \texttt{gluster2} caused zero read or write
-failures on the client, and restarting \texttt{gluster2} followed by
-\texttt{gluster volume heal gv0 full} returned all bricks to 0 pending heal
-entries.
+Files were split across the two replica pairs as expected. Stopping
+\texttt{gluster2} did not interrupt reads or writes, and all bricks reported
+0 pending heal entries after recovery.
 
 % ------------------------------------------------------------------
 \section{Benchmarks}
 
-\subsection{Methodology}
+\subsection{Setup}
 
-All benchmarks were executed from \texttt{gluster-client} over the FUSE mount
-\texttt{/mnt/glusterfs} and repeated 3 times per cluster size (2, 4, and 6
-servers) with fresh Docker volumes rebuilt before each configuration:
+Each configuration (2, 4, and 6 servers) was rebuilt with clean volumes and run
+3 times from \texttt{gluster-client}:
 \begin{itemize}
-  \item \textbf{Small files} (\texttt{bench\_smallfiles.py}): 8 worker threads
-        run \texttt{create} (4\,KB each), \texttt{stat}, \texttt{read}, and
-        \texttt{delete} across 1\,000 files (4\,000 POSIX operations per run),
-        unmounting and remounting \texttt{/mnt/glusterfs} before \texttt{stat}
-        and \texttt{read} to flush client FUSE/page caches. Throughput is
-        reported in \textbf{accesses/s}.
+  \item \textbf{Small files} (\texttt{bench\_smallfiles.py}): 8 threads run
+        \texttt{create} (4\,KB), \texttt{stat}, \texttt{read}, and
+        \texttt{delete} on 1\,000 files (4\,000 operations/run), remounting
+        before \texttt{stat} and \texttt{read} to flush client caches.
   \item \textbf{Large files} (\texttt{bench\_largefiles.sh}): \texttt{fio}
         writes 6 files of 128\,MB each (768\,MB total, \texttt{bs=1M},
-        \texttt{ioengine=psync}, \texttt{direct=1}) so DHT distributes files
-        across replica pairs, remounts \texttt{/mnt/glusterfs} to drop caches,
-        and reads all 6 files in parallel with 6 jobs. Throughput is reported in
-        \textbf{MB/s}.
+        \texttt{psync}, \texttt{direct=1}), remounts to drop caches, then reads
+        all 6 files in parallel.
 \end{itemize}
 
-\subsection{Measured Results}
+\subsection{Results}
 
 \begin{table}[H]
 \centering
@@ -272,19 +194,19 @@ Servers & Small Files (accesses/s) & Create (ops/s) & Stat (ops/s) & Read (ops/s
 6 & $1953.96 \pm 41.57$ & $961.81$ & $3718.32$ & $3486.85$ & $532.35 \pm 0.76$ \\
 \bottomrule
 \end{tabular}
-\caption{Mean benchmark results (3 runs each) across 2, 4, and 6 GlusterFS servers (\texttt{replica 2}).}
+\caption{Mean benchmark results (3 runs each) for 2, 4, and 6 servers (\texttt{replica 2}).}
 \label{tab:bench}
 \end{table}
 
-For reference, large-file parallel write speed averaged $141.14$\,MB/s (2
-servers), $141.18$\,MB/s (4 servers), and $139.70$\,MB/s (6 servers).
+Large-file write speed averaged $141.14$\,MB/s (2 servers), $141.18$\,MB/s (4
+servers), and $139.70$\,MB/s (6 servers).
 
 \begin{figure}[H]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  width=0.72\linewidth,
-  height=5.8cm,
+  width=0.70\linewidth,
+  height=5.4cm,
   xlabel={Number of Servers (\texttt{replica 2})},
   ylabel={Accesses / s},
   xtick={2,4,6},
@@ -308,8 +230,8 @@ servers), $141.18$\,MB/s (4 servers), and $139.70$\,MB/s (6 servers).
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  width=0.72\linewidth,
-  height=5.8cm,
+  width=0.70\linewidth,
+  height=5.4cm,
   xlabel={Number of Servers (\texttt{replica 2})},
   ylabel={Read Speed (MB/s)},
   xtick={2,4,6},
@@ -325,49 +247,51 @@ servers), $141.18$\,MB/s (4 servers), and $139.70$\,MB/s (6 servers).
 };
 \end{axis}
 \end{tikzpicture}
-\caption{Large-file sequential read throughput (MB/s) vs.\ number of servers.}
+\caption{Large-file read throughput (MB/s) vs.\ number of servers.}
 \label{fig:largefiles}
 \end{figure}
 
-\subsection{Discussion}
+\subsection{Observations}
 
 \begin{itemize}
-  \item \textbf{Small-file scaling (Figure~\ref{fig:smallfiles}):} Overall
-        throughput remained between $1908.15$ and $1953.96$\,accesses/s across
-        2, 4, and 6 servers, with the highest mean at 6 servers
-        ($1953.96$\,accesses/s, $+1.8\%$ over 2 servers). Metadata-heavy
-        \texttt{create} operations ($\approx 925$--$962$\,ops/s) are roughly
-        $3.6\times$ slower than \texttt{read} ($\approx 3365$--$3487$\,ops/s)
-        because each file creation requires DHT lookup, synchronous AFR
-        replication to two bricks, and extended-attribute updates.
-  \item \textbf{Large-file read scaling (Figure~\ref{fig:largefiles}):}
-        Sequential read throughput was highly consistent across runs
-        ($530.52 \to 531.49 \to 532.35$\,MB/s, standard deviation
-        $\le 2.32$\,MB/s). Read throughput is approximately $3.8\times$ higher
-        than write throughput ($\approx 141$\,MB/s) because reads are served
-        from a single brick per replica pair without synchronous mirroring.
-  \item \textbf{Single-host Docker ceiling:} Because all storage containers
-        (\texttt{gluster1}--\texttt{gluster6}) run on one Docker Desktop host
-        sharing one physical disk and one virtual bridge, single-client FUSE
-        overhead and host storage bandwidth cap throughput near $532$\,MB/s
-        regardless of server count. On physically separate machines with
-        independent disks and NICs, adding replica pairs increases aggregate
-        capacity and multi-client bandwidth while keeping per-file
-        \texttt{replica 2} latency constant.
+  \item \textbf{Small files (Figure~\ref{fig:smallfiles}):} Throughput stays
+        near $1908$--$1954$\,accesses/s (peaking at 6 servers). \texttt{create}
+        ($\approx 925$--$962$\,ops/s) is slower than \texttt{read}
+        ($\approx 3365$--$3487$\,ops/s) due to synchronous replication and
+        metadata updates across two bricks.
+  \item \textbf{Large files (Figure~\ref{fig:largefiles}):} Read speed is
+        stable at $530.52$--$532.35$\,MB/s ($\approx 3.8\times$ faster than
+        replicated writes at $\approx 141$\,MB/s, since reads only fetch from
+        one brick per file).
+  \item \textbf{Why throughput is flat:} All containers share one Docker host
+        disk and virtual bridge, and only one FUSE client drives the workload,
+        so host I/O and client FUSE overhead cap scaling.
 \end{itemize}
 
 % ------------------------------------------------------------------
 \section{Limitations}
 \begin{itemize}
-  \item All storage containers (\texttt{gluster1}--\texttt{gluster6}) run on a
-        single remote Docker Desktop host, so they share the host's underlying
-        disk I/O, CPU, and virtual bridge network rather than independent
-        physical disks and NICs.
-  \item Containers require \texttt{--privileged} mode for \texttt{/dev/fuse}
-        and \texttt{trusted.*} extended attributes.
-  \item Benchmarks used a single FUSE client container; multi-client concurrent
-        scaling was not tested.
+  \item Containers share one physical disk and virtual network on a single host.
+  \item Privileged mode is required for \texttt{/dev/fuse} and \texttt{trusted.*} xattrs.
+  \item Only single-client load was tested; multi-client scaling was not measured.
 \end{itemize}
+
+% ------------------------------------------------------------------
+\section{Who Does What}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Member & Responsibilities \\
+\midrule
+Nguyen Minh Hoang (2410315) & Docker environment (\texttt{Dockerfile}, \texttt{docker-compose.yml}), Trusted Storage Pool and Distributed-Replicate volume scripts, functional/failover tests, LaTeX report structure and assembly. \\
+Member 2 (Student ID) & Small-file (\texttt{bench\_smallfiles.py}) and large-file (\texttt{bench\_largefiles.sh}) benchmark scripts, multi-server runs (2, 4, 6 servers), result aggregation (\texttt{summarize\_results.py}), plots and analysis. \\
+\bottomrule
+\end{tabularx}
+\caption{Task distribution between the two group members.}
+\label{tab:whodoeswhat}
+\end{table}
 
 % ------------------------------------------------------------------
 \begin{thebibliography}{9}
