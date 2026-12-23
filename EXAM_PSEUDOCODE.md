@@ -107,13 +107,54 @@ FUNCTION rpc_client(host, port, path):
 
 ## 3. Labwork 3 — MPI File Transfer
 
-Tags: `TAG_HDR=1`, `TAG_DATA=2`, `TAG_ACK=3`. Header: `{ name, size }`.
+```text
+Client (rank r)  ---[ TAG_HDR  : name              ]--->  Server (rank 0)
+Client (rank r)  ---[ TAG_DATA : chunk 1, 2, ...   ]--->  Server (rank 0)
+Client (rank r)  ---[ TAG_DATA : 0 byte (kết thúc) ]--->  Server (rank 0)
+Client (rank r)  <--[ TAG_ACK  : OK                ]---   Server (rank 0)
+```
 
 ```text
-FUNCTION main(argc, argv):
-    MPI_Init(&argc, &argv)
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank)
-    MPI_Comm_size(MPI_COMM_WORLD, &size)
+CONST CHUNK = 4096
+CONST TAG_HDR = 1, TAG_DATA = 2, TAG_ACK = 3
+
+FUNCTION client(rank, path):
+    // 1. Gửi tên file lên server (rank 0)
+    name = basename(path)
+    MPI_Send(name, dest=0, TAG_HDR)
+
+    // 2. Đọc và gửi từng chunk
+    f = open(path, "rb")
+    WHILE (chunk = read(f, CHUNK)) is not empty:
+        MPI_Send(chunk, len(chunk), dest=0, TAG_DATA)
+    close(f)
+
+    // 3. Gửi gói rỗng 0 byte báo hết file & chờ ACK
+    MPI_Send(empty, 0, dest=0, TAG_DATA)
+    MPI_Recv(ack, src=0, TAG_ACK)
+
+FUNCTION server(out_dir, num_clients):
+    FOR i = 1 TO num_clients:
+        // 1. Nhận tên file từ client bất kỳ gửi tới trước
+        MPI_Recv(name, src=MPI_ANY_SOURCE, TAG_HDR, status)
+        src = status.MPI_SOURCE
+
+        // 2. Nhận liên tiếp các chunk từ ĐÚNG client `src`
+        f = open(out_dir + "/" + name, "wb")
+        LOOP:
+            MPI_Recv(buf, CHUNK, src=src, TAG_DATA, status)
+            n = MPI_Get_count(status, MPI_BYTE)
+            IF n == 0: BREAK
+            write(f, buf[0..n])
+        close(f)
+
+        // 3. Trả ACK về đúng client `src`
+        MPI_Send(OK, dest=src, TAG_ACK)
+
+FUNCTION main(argv):
+    MPI_Init()
+    rank = MPI_Comm_rank(MPI_COMM_WORLD)
+    size = MPI_Comm_size(MPI_COMM_WORLD)
 
     IF rank == 0:
         server(argv[1], size - 1)
@@ -122,36 +163,6 @@ FUNCTION main(argc, argv):
 
     MPI_Barrier(MPI_COMM_WORLD)
     MPI_Finalize()
-```
-
-```text
-FUNCTION server(out_dir, num_clients):
-    FOR i = 1 TO num_clients:
-        MPI_Recv(&h, sizeof(h), MPI_BYTE, MPI_ANY_SOURCE, TAG_HDR, MPI_COMM_WORLD, &st)
-        receive_file(out_dir, &h, st.MPI_SOURCE, buf)
-        code = ACK_OK
-        MPI_Send(&code, 1, MPI_INT, st.MPI_SOURCE, TAG_ACK, MPI_COMM_WORLD)
-
-FUNCTION receive_file(out_dir, h, src, buf):
-    f = open(out_dir + "/" + h.name, "wb")
-    LOOP:
-        MPI_Recv(buf, CHUNK, MPI_BYTE, src, TAG_DATA, MPI_COMM_WORLD, &st)
-        MPI_Get_count(&st, MPI_BYTE, &n)
-        IF n == 0: BREAK                          // gói rỗng báo hết file
-        fwrite(buf, 1, n, f)
-    fclose(f)
-
-FUNCTION client(rank, path):
-    h = { name: basename(path), size: file_size(path) }
-    MPI_Send(&h, sizeof(h), MPI_BYTE, dest=0, TAG_HDR, MPI_COMM_WORLD)
-
-    f = open(path, "rb")
-    WHILE (n = fread(buf, 1, CHUNK, f)) > 0:
-        MPI_Send(buf, n, MPI_BYTE, dest=0, TAG_DATA, MPI_COMM_WORLD)
-    fclose(f)
-
-    MPI_Send(buf, 0, MPI_BYTE, dest=0, TAG_DATA, MPI_COMM_WORLD)   // terminator
-    MPI_Recv(&code, 1, MPI_INT, src=0, TAG_ACK, MPI_COMM_WORLD, IGNORE)
 ```
 
 ---
