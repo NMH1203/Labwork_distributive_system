@@ -2,6 +2,7 @@
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage{lmodern}
 \usepackage[margin=2.5cm]{geometry}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -74,6 +75,10 @@ each request (Figure~\ref{fig:arch}). No database is needed.
 
 \subsection{Source Files}
 
+The game logic, the web routes and the page are separate
+(Table~\ref{tab:files}), so the logic can be tested without a server and the
+members can work in parallel. Only \texttt{src} is uploaded to App Engine.
+
 \begin{table}[H]
 \centering
 \begin{tabularx}{\linewidth}{@{}lX@{}}
@@ -88,12 +93,14 @@ File (in \texttt{labwork7/Sudoku}) & Role \\
 \bottomrule
 \end{tabularx}
 \caption{Source files.}
+\label{tab:files}
 \end{table}
 
 \subsection{API}
 
 A grid travels as a string of 81 digits, row by row, where \texttt{0} is an
-empty cell. Malformed requests receive status 400.
+empty cell (Table~\ref{tab:api}). A malformed or unsolvable grid receives
+status 400.
 
 \begin{table}[H]
 \centering
@@ -107,6 +114,7 @@ Request & Input & Output \\
 \bottomrule
 \end{tabular}
 \caption{HTTP API. Hints also use \texttt{/api/solve}.}
+\label{tab:api}
 \end{table}
 
 % ------------------------------------------------------------------
@@ -125,6 +133,7 @@ def search():
         found.append(list(grid))
         return
     best = cell_with_fewest_candidates()
+    r, c, b = row(best), col(best), box(best)
     empty.remove(best)
     for d in candidates(best):
         bit = 1 << d
@@ -225,6 +234,8 @@ The results below were measured locally. The server was started with the
   \item \textbf{Browser test} (Chromium): new game, input by mouse and
         keyboard, check, hint, resume after a page reload, win, reset and solve
         all work (Figure~\ref{fig:game}).
+  \item \textbf{Generation time:} below 60\,ms for every puzzle measured
+        (Table~\ref{tab:time}).
 \end{itemize}
 
 \begin{table}[H]
@@ -239,6 +250,7 @@ Hard & 26--28 & 15.8 & 57.9 \\
 \bottomrule
 \end{tabular}
 \caption{Local generation time, 100 puzzles per level. An F1 instance may be slower.}
+\label{tab:time}
 \end{table}
 
 \begin{figure}[H]
@@ -273,6 +285,7 @@ Member 2 (Student ID) & Game page (\texttt{index.html}, \texttt{style.css}, \tex
 \bottomrule
 \end{tabularx}
 \caption{Task distribution between the two group members.}
+\label{tab:whodoeswhat}
 \end{table}
 
 % ------------------------------------------------------------------
