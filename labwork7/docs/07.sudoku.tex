@@ -23,13 +23,12 @@
   frame=single,
   numbers=left,
   numberstyle=\tiny\color{gray},
-  language=Python,
   showstringspaces=false
 }
 
 \title{Sudoku on Google App Engine\\
 \large Introduction to Distributed Systems -- Practical Work 7}
-\author{Nguyen Minh Hoang (2410315) \and Member 2 (Student ID)}
+\author{Nguyen Minh Hoang (2410315)}
 \date{\today}
 
 \begin{document}
@@ -76,8 +75,7 @@ each request (Figure~\ref{fig:arch}). No database is needed.
 \subsection{Source Files}
 
 The game logic, the web routes and the page are separate
-(Table~\ref{tab:files}), so the logic can be tested without a server and the
-members can work in parallel. Only \texttt{src} is uploaded to App Engine.
+(Table~\ref{tab:files}), so the logic can be tested without a server. Only \texttt{src} is uploaded to App Engine.
 
 \begin{table}[H]
 \centering
@@ -118,35 +116,13 @@ Request & Input & Output \\
 \end{table}
 
 % ------------------------------------------------------------------
-\section{Important Snippets}
+\section{Implementation}
 
 \subsection{Solver}
 
 The solver is a backtracking search. One bit mask per row, column and box holds
 the digits already used, so the candidates of a cell come from a single
 expression. The empty cell with the fewest candidates is tried first.
-
-\noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[caption={Core of the search (\texttt{sudoku.py}, shortened).}]
-def search():
-    if not empty:
-        found.append(list(grid))
-        return
-    best = cell_with_fewest_candidates()
-    r, c, b = row(best), col(best), box(best)
-    empty.remove(best)
-    for d in candidates(best):
-        bit = 1 << d
-        grid[best] = d
-        rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit
-        search()
-        rows[r] ^= bit; cols[c] ^= bit; boxes[b] ^= bit
-        if len(found) >= limit:
-            break
-    grid[best] = 0
-    empty.add(best)
-\end{lstlisting}
-\end{minipage}
 
 The search stops after 50\,000 steps, so a hostile grid sent to the API cannot
 occupy an instance for long.
@@ -157,54 +133,19 @@ The generator fills a random grid, then empties cells in random order. It asks
 the solver for up to two solutions after each removal and undoes the removal if
 a second one exists, so every puzzle has exactly one solution.
 
-\noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[caption={Generator (\texttt{sudoku.py}).}]
-puzzle = solutions([0] * 81, rng=rng)[0]
-clues = 81
-for i in rng.sample(range(81), 81):
-    if clues == LEVELS[level]:
-        break
-    digit, puzzle[i] = puzzle[i], 0
-    if len(solutions(puzzle, limit=2)) == 1:
-        clues -= 1
-    else:
-        puzzle[i] = digit
-\end{lstlisting}
-\end{minipage}
+\subsection{Stateless Routes}
 
-\subsection{Stateless Route}
-
-\noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[caption={Checking a grid (\texttt{main.py}). Everything needed is in the request.}]
-@app.post("/api/check")
-def check():
-    wrong, solved = sudoku.check(grid_from_body("puzzle"),
-                                 grid_from_body("grid"))
-    return jsonify(wrong=wrong, solved=solved)
-\end{lstlisting}
-\end{minipage}
+Each request carries everything the server needs. To check a game, the browser
+sends the original puzzle and the current grid; the server solves the puzzle,
+compares the two grids and returns the wrong cells. Nothing is stored between
+requests.
 
 \subsection{App Engine Configuration}
 
-\noindent\begin{minipage}{\linewidth}
-\begin{lstlisting}[language={},caption={\texttt{app.yaml} (comments removed).}]
-runtime: python313
-instance_class: F1
-entrypoint: gunicorn -b :$PORT -w 1 --threads 4 main:app
-automatic_scaling:
-  min_instances: 0
-  max_instances: 2
-handlers:
-  - url: /static
-    static_dir: static
-    secure: always
-  - url: /.*
-    script: auto
-    secure: always
-\end{lstlisting}
-\end{minipage}
-
-App Engine serves \texttt{/static} without using a Python instance. With
+The file \texttt{app.yaml} selects the \texttt{python313} runtime on the small
+\texttt{F1} instance class and starts the application with
+\texttt{gunicorn}. App Engine serves \texttt{/static} without using a Python
+instance, and all pages use HTTPS. With
 \texttt{min\_instances: 0} no instance runs while nobody plays, and
 \texttt{max\_instances: 2} limits the cost.
 
@@ -270,23 +211,6 @@ Hard & 26--28 & 15.8 & 57.9 \\
   \item With no idle instance, the first request after a pause must wait for an
         instance to start.
 \end{itemize}
-
-% ------------------------------------------------------------------
-\section{Who Does What}
-
-\begin{table}[H]
-\centering
-\begin{tabularx}{\linewidth}{@{}lX@{}}
-\toprule
-Member & Responsibilities \\
-\midrule
-Nguyen Minh Hoang (2410315) & Solver and generator (\texttt{sudoku.py}), API (\texttt{main.py}), App Engine configuration and deployment, report assembly. \\
-Member 2 (Student ID) & Game page (\texttt{index.html}, \texttt{style.css}, \texttt{game.js}), tests, measurements and screenshots. \\
-\bottomrule
-\end{tabularx}
-\caption{Task distribution between the two group members.}
-\label{tab:whodoeswhat}
-\end{table}
 
 % ------------------------------------------------------------------
 \begin{thebibliography}{9}

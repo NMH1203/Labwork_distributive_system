@@ -2,9 +2,7 @@
 
 Course: Introduction to Distributed Systems – Practical Work 7
 
-Members:
-- Nguyen Minh Hoang (2410315)
-- Member 2 (Student ID)
+Author: Nguyen Minh Hoang (2410315)
 
 The full report is [`07.sudoku.tex`](07.sudoku.tex). This page is a summary.
 
@@ -14,7 +12,7 @@ The full report is [`07.sudoku.tex`](07.sudoku.tex). This page is a summary.
 - **App Engine front end**: HTTPS and routing; serves `/static` itself.
 - **Flask instances** (`main.py`, `sudoku.py`): create, check and solve puzzles. They keep no game state, so any instance can answer any request.
 
-# Important Snippets
+# Implementation
 
 - **Solver**: backtracking with one bit mask per row, column and box; the cell with the fewest candidates goes first; the search stops after 50 000 steps.
 - **Generator**: fill a random grid, then empty cells in random order, undoing any removal that allows a second solution.
@@ -35,10 +33,3 @@ Measured locally, with the server started by the `entrypoint` command of `app.ya
 | Hard | 26–28 | 15.8 | 57.9 |
 
 ![A wrong cell found by Check](images/game_playing.png)
-
-# Who Does What
-
-| Member | Responsibilities |
-|---|---|
-| Nguyen Minh Hoang (2410315) | Solver and generator, API, App Engine configuration and deployment, report assembly. |
-| Member 2 (Student ID) | Game page, tests, measurements and screenshots. |
