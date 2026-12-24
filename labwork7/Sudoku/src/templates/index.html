@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sudoku on App Engine</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Sudoku</h1>
+      <span id="timer" aria-label="Elapsed time">00:00</span>
+    </header>
+    <div class="bar">
+      <label>Level
+        <select id="level">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+      </label>
+      <button id="new" class="primary">New game</button>
+    </div>
+    <div id="board" role="group" aria-label="Sudoku board"></div>
+    <div id="pad" role="group" aria-label="Number pad"></div>
+    <div class="bar">
+      <button id="check">Check</button>
+      <button id="hint">Hint</button>
+      <button id="solve">Solve</button>
+      <button id="reset">Reset</button>
+    </div>
+    <p id="message" role="status"></p>
+  </main>
+  <script src="/static/game.js"></script>
+</body>
+</html>
