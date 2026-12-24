@@ -1,0 +1,29 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f4f7; color: #1d2433; font: 16px/1.4 system-ui, sans-serif; }
+main { width: min(100%, 480px); margin: 0 auto; padding: 16px; }
+header, .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h1 { margin: 0; font-size: 1.6rem; }
+#timer { font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.bar { margin: 12px 0; }
+button, select { min-height: 44px; padding: 0 14px; border: 1px solid #a9b1c2; border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.primary { border-color: #1f4fa3; background: #1f4fa3; color: #fff; }
+.bar:last-of-type button { flex: 1; min-width: 0; padding: 0 4px; }
+:focus-visible { outline: 3px solid #e08a00; outline-offset: 1px; }
+
+#board { display: grid; grid-template-columns: repeat(9, 1fr); border: 2px solid #1d2433; background: #fff; }
+#board button { min-height: 0; aspect-ratio: 1; padding: 0; border: 0; border-right: 1px solid #c3c9d6; border-bottom: 1px solid #c3c9d6; border-radius: 0; color: #1f4fa3; font-size: clamp(1.1rem, 5vw, 1.6rem); }
+#board button:nth-child(9n) { border-right: 0; }
+#board button:nth-child(n+73) { border-bottom: 0; }
+#board button:nth-child(9n+3), #board button:nth-child(9n+6) { border-right: 2px solid #1d2433; }
+#board button:nth-child(n+19):nth-child(-n+27), #board button:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid #1d2433; }
+#board button.given { background: #e9ecf2; color: #1d2433; font-weight: 700; }
+#board button.peer { background: #eaf1fd; }
+#board button.selected { background: #bcd3fa; }
+#board button.wrong { background: #fbd5d5; color: #a11212; text-decoration: underline; }
+#board :focus-visible { outline-offset: -3px; }
+
+#pad { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 12px; }
+#pad button { padding: 0; font-size: 1.2rem; }
+#message { min-height: 1.4em; margin: 0; text-align: center; font-weight: 600; }
