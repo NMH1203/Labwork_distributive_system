@@ -1,6 +1,6 @@
 # Pseudocode Lõi — Ôn Thi Code Giấy (Distributed Systems)
 
-Phiên bản **siêu gọn (Happy Path)** cho cả 6 bài lab: chỉ giữ đúng luồng lõi, lược bỏ toàn bộ kiểm tra lỗi (`if`/edge cases), SHA-256, file tạm, CLI/log.
+Phiên bản **siêu gọn (Happy Path)** cho cả 7 bài lab: chỉ giữ đúng luồng lõi, lược bỏ toàn bộ kiểm tra lỗi (`if`/edge cases), SHA-256, file tạm, CLI/log.
 
 ---
 
@@ -261,7 +261,39 @@ mount -t glusterfs gluster1:/gv0 /mnt/glusterfs
 
 ---
 
-## 7. Bảng nhớ nhanh API lõi
+## 7. Labwork 7 — Sudoku trên GAE
+
+```text
+FUNCTION search(grid):                            // backtracking, tối đa `limit` nghiệm
+    IF không còn ô trống: found.append(copy(grid)); RETURN
+    i = ô trống có ít ứng viên nhất
+    FOR d IN candidates(grid, i):                 // chưa có trong hàng, cột, khối 3x3
+        grid[i] = d
+        search(grid)
+        grid[i] = 0
+        IF len(found) >= limit: RETURN
+
+FUNCTION generate(clues):
+    puzzle = lưới đầy ngẫu nhiên
+    FOR i IN các ô theo thứ tự ngẫu nhiên:
+        IF số ô còn lại == clues: BREAK
+        xóa puzzle[i]
+        IF count_solutions(puzzle, limit=2) != 1: khôi phục puzzle[i]
+    RETURN puzzle
+```
+
+```text
+// Server không giữ trạng thái: mỗi request mang theo cả lưới
+GET  /api/new?level=      -> puzzle
+POST /api/check           -> solution = solve(puzzle); các ô grid[i] != solution[i]
+
+gcloud app create --region=asia-southeast1
+gcloud app deploy app.yaml
+```
+
+---
+
+## 8. Bảng nhớ nhanh API lõi
 
 | Lab | Chuỗi hàm / lệnh bắt buộc nhớ |
 | :--- | :--- |
@@ -271,3 +303,4 @@ mount -t glusterfs gluster1:/gv0 /mnt/glusterfs
 | **4 (MR)** | `split` → `_map_task` (`mapper` → `combiner` → `partitioner: crc32 % R`) → **Barrier** → `_reduce_task` (`_group` → `reducer`) |
 | **5 (LP)** | `KEY = "longest"`, `lp_mapper` → `(KEY, (len, path))`, `keep_longest` (combiner + reducer) giữ mọi path có `len == max` |
 | **6 (GFS)** | `gluster peer probe` → `gluster volume create ... replica 2` → `gluster volume start` → `mount -t glusterfs` |
+| **7 (GAE)** | `app.yaml` (`runtime`, `entrypoint`, `handlers`) → `gcloud app create` → `gcloud app deploy`; server stateless, trạng thái ở `localStorage` |

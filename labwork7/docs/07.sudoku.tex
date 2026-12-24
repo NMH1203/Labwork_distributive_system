@@ -1,0 +1,286 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[colorlinks=true,urlcolor=blue,linkcolor=black,citecolor=black]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  commentstyle=\color{gray},
+  stringstyle=\color{red!60!black},
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  language=Python,
+  showstringspaces=false
+}
+
+\title{Sudoku on Google App Engine\\
+\large Introduction to Distributed Systems -- Practical Work 7}
+\author{Nguyen Minh Hoang (2410315) \and Member 2 (Student ID)}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% ------------------------------------------------------------------
+\section{Introduction}
+
+This practical work builds a Sudoku game for Google App Engine (GAE), a
+Platform as a Service: we supply the code and a configuration file, and the
+platform supplies the machines, HTTPS, load balancing and
+scaling~\cite{gae}. The game is written in Python with
+Flask~\cite{flask}; the page uses plain HTML, CSS and JavaScript.
+
+% ------------------------------------------------------------------
+\section{Structure of the Practical Work}
+
+\subsection{Architecture}
+
+App Engine may start or stop instances at any time, and two requests of one
+player may reach different instances. The server therefore keeps no game state:
+the browser stores the game in \texttt{localStorage} and sends the grid with
+each request (Figure~\ref{fig:arch}). No database is needed.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners, minimum height=1.1cm, align=center, font=\small, inner sep=5pt},
+  >=Stealth]
+  \node[box, fill=green!10, minimum width=3.2cm] (br) at (0,0) {Browser\\\texttt{game.js}\\\texttt{localStorage}};
+  \node[box, fill=orange!12, minimum width=2.9cm] (fe) at (5.6,0) {GAE front end\\(HTTPS, routing)};
+  \node[box, fill=gray!12, minimum width=3.7cm] (st) at (11.4,1.9) {Static files\\\texttt{style.css}, \texttt{game.js}};
+  \node[box, fill=blue!8, minimum width=3.7cm] (i1) at (11.4,0) {Instance 1\\\texttt{main.py}, \texttt{sudoku.py}};
+  \node[box, fill=blue!8, minimum width=3.7cm, dashed] (i2) at (11.4,-1.7) {Instance 2\\(started under load)};
+  \draw[<->, thick] (br) -- node[above, font=\scriptsize] {JSON} (fe);
+  \draw[<->, thick] (fe.north east) -- node[above left, font=\scriptsize] {\texttt{/static}} (st.west);
+  \draw[<->, thick] (fe) -- node[above, font=\scriptsize] {\texttt{/}, \texttt{/api}} (i1);
+  \draw[<->, thick, dashed] (fe.south east) -- (i2.west);
+\end{tikzpicture}
+\caption{Architecture of the game on App Engine.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Source Files}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+File (in \texttt{labwork7/Sudoku}) & Role \\
+\midrule
+\texttt{src/sudoku.py} & Solver, puzzle generator and checker, without web code. \\
+\texttt{src/main.py} & Flask routes and input validation. \\
+\texttt{src/templates}, \texttt{src/static} & Game page: board, number pad, timer, hints. \\
+\texttt{src/app.yaml}, \texttt{src/requirements.txt} & App Engine configuration and Python packages. \\
+\texttt{tests/test\_sudoku.py} & Tests of the logic and the API. \\
+\bottomrule
+\end{tabularx}
+\caption{Source files.}
+\end{table}
+
+\subsection{API}
+
+A grid travels as a string of 81 digits, row by row, where \texttt{0} is an
+empty cell. Malformed requests receive status 400.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lll@{}}
+\toprule
+Request & Input & Output \\
+\midrule
+\texttt{GET /api/new} & \texttt{level} & \texttt{level}, \texttt{puzzle} \\
+\texttt{POST /api/check} & \texttt{puzzle}, \texttt{grid} & \texttt{wrong} (cell indexes), \texttt{solved} \\
+\texttt{POST /api/solve} & \texttt{puzzle} & \texttt{solution} \\
+\bottomrule
+\end{tabular}
+\caption{HTTP API. Hints also use \texttt{/api/solve}.}
+\end{table}
+
+% ------------------------------------------------------------------
+\section{Important Snippets}
+
+\subsection{Solver}
+
+The solver is a backtracking search. One bit mask per row, column and box holds
+the digits already used, so the candidates of a cell come from a single
+expression. The empty cell with the fewest candidates is tried first.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Core of the search (\texttt{sudoku.py}, shortened).}]
+def search():
+    if not empty:
+        found.append(list(grid))
+        return
+    best = cell_with_fewest_candidates()
+    empty.remove(best)
+    for d in candidates(best):
+        bit = 1 << d
+        grid[best] = d
+        rows[r] |= bit; cols[c] |= bit; boxes[b] |= bit
+        search()
+        rows[r] ^= bit; cols[c] ^= bit; boxes[b] ^= bit
+        if len(found) >= limit:
+            break
+    grid[best] = 0
+    empty.add(best)
+\end{lstlisting}
+\end{minipage}
+
+The search stops after 50\,000 steps, so a hostile grid sent to the API cannot
+occupy an instance for long.
+
+\subsection{Puzzle Generator}
+
+The generator fills a random grid, then empties cells in random order. It asks
+the solver for up to two solutions after each removal and undoes the removal if
+a second one exists, so every puzzle has exactly one solution.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Generator (\texttt{sudoku.py}).}]
+puzzle = solutions([0] * 81, rng=rng)[0]
+clues = 81
+for i in rng.sample(range(81), 81):
+    if clues == LEVELS[level]:
+        break
+    digit, puzzle[i] = puzzle[i], 0
+    if len(solutions(puzzle, limit=2)) == 1:
+        clues -= 1
+    else:
+        puzzle[i] = digit
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Stateless Route}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[caption={Checking a grid (\texttt{main.py}). Everything needed is in the request.}]
+@app.post("/api/check")
+def check():
+    wrong, solved = sudoku.check(grid_from_body("puzzle"),
+                                 grid_from_body("grid"))
+    return jsonify(wrong=wrong, solved=solved)
+\end{lstlisting}
+\end{minipage}
+
+\subsection{App Engine Configuration}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[language={},caption={\texttt{app.yaml} (comments removed).}]
+runtime: python313
+instance_class: F1
+entrypoint: gunicorn -b :$PORT -w 1 --threads 4 main:app
+automatic_scaling:
+  min_instances: 0
+  max_instances: 2
+handlers:
+  - url: /static
+    static_dir: static
+    secure: always
+  - url: /.*
+    script: auto
+    secure: always
+\end{lstlisting}
+\end{minipage}
+
+App Engine serves \texttt{/static} without using a Python instance. With
+\texttt{min\_instances: 0} no instance runs while nobody plays, and
+\texttt{max\_instances: 2} limits the cost.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[language={},numbers=none,caption={Deployment commands, run in \texttt{labwork7/Sudoku/src}.}]
+gcloud config set project YOUR_PROJECT_ID
+gcloud services enable appengine.googleapis.com \
+  cloudbuild.googleapis.com
+gcloud app create --region=asia-southeast1
+gcloud app deploy app.yaml
+gcloud app browse
+\end{lstlisting}
+\end{minipage}
+
+% ------------------------------------------------------------------
+\section{Results}
+
+% TODO after deployment: put the real URL here and add a console screenshot.
+\textbf{Deployed URL:} \emph{to be added after deployment.}
+
+The results below were measured locally. The server was started with the
+\texttt{entrypoint} command of \texttt{app.yaml}.
+
+\begin{itemize}
+  \item \textbf{Automated tests:} all 18 pass. They cover a known puzzle, the
+        uniqueness of 60 generated puzzles, every API route and invalid input.
+  \item \textbf{Browser test} (Chromium): new game, input by mouse and
+        keyboard, check, hint, resume after a page reload, win, reset and solve
+        all work (Figure~\ref{fig:game}).
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Level & Given cells & Mean time (ms) & Maximum time (ms) \\
+\midrule
+Easy & 40 & 3.5 & 6.0 \\
+Medium & 32 & 5.5 & 10.5 \\
+Hard & 26--28 & 15.8 & 57.9 \\
+\bottomrule
+\end{tabular}
+\caption{Local generation time, 100 puzzles per level. An F1 instance may be slower.}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.42\linewidth]{images/game_playing.png}\hfill
+\includegraphics[width=0.42\linewidth]{images/game_solved.png}
+\caption{Local run: a wrong cell found by \emph{Check} (left) and a solved game (right).}
+\label{fig:game}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{Limitations}
+\begin{itemize}
+  \item The level depends only on the number of given cells, not on the
+        techniques needed to solve the puzzle.
+  \item A game stays in one browser; there are no accounts and no leaderboard.
+  \item With no idle instance, the first request after a pause must wait for an
+        instance to start.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Who Does What}
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Member & Responsibilities \\
+\midrule
+Nguyen Minh Hoang (2410315) & Solver and generator (\texttt{sudoku.py}), API (\texttt{main.py}), App Engine configuration and deployment, report assembly. \\
+Member 2 (Student ID) & Game page (\texttt{index.html}, \texttt{style.css}, \texttt{game.js}), tests, measurements and screenshots. \\
+\bottomrule
+\end{tabularx}
+\caption{Task distribution between the two group members.}
+\end{table}
+
+% ------------------------------------------------------------------
+\begin{thebibliography}{9}
+\bibitem{gae} Google Cloud, \emph{App Engine documentation}.
+  \url{https://cloud.google.com/appengine/docs}
+\bibitem{flask} Pallets, \emph{Flask documentation}.
+  \url{https://flask.palletsprojects.com/}
+\end{thebibliography}
+
+\end{document}
